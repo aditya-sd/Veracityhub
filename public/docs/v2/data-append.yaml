@@ -1,0 +1,282 @@
+openapi: 3.0.0
+info:
+  title: VeracityHub API V2
+  version: 2.0.0
+  description: "<h2>About VeracityHub V2</h2>\n<p>\n The <strong>VeracityHub API</strong>\
+    \ exposes a lightweight surface for\n <b>health checks</b> and <b>data append</b>\
+    \ operations.\n</p>\n<ul>\n  <li><code>/ping</code> \u2014 basic health endpoint.</li>\n\
+    \  <li><code>/data/append</code> \u2014 normalize a US phone number, verify/initialize\
+    \ the record, and merge optional metadata.</li>\n</ul>\n\n<h5><code>Authorization</code></h5>\n\
+    <ul>\n<li>\nEach client is issued a unique <strong>API Token</strong> by VeracityHub\
+    \ Support.\nThis token authenticates your application against the VeracityHub\
+    \ API services.\n</li>\n<li>\nAll HTTP requests to protected endpoints <em>must</em>\
+    \ include this token in the request headers\nunder the header key <code>X-API-Token</code>.\n\
+    </li>\n<li>\nRequests without this header, or with an invalid token, will result\
+    \ in\nan <code>HTTP 401 Unauthorized</code> response.\n</li>\n<li>\nFor security,\
+    \ keep your API Token confidential. Do not embed it directly in client-side code\n\
+    or expose it in publicly accessible environments.\n</li>\n</ul>\n\n<p>\n Need\
+    \ help? <a href=\"mailto:support@veracityhub.io\">Contact Support</a>.\n</p>\n"
+servers:
+- url: https://api.veracityhub.io/v2
+  description: Production API Server
+tags:
+- name: Health
+  description: Health and liveness checks
+- name: Data Append
+  description: Append/merge arbitrary metadata for a normalized phone record
+components:
+  securitySchemes:
+    ApiTokenAuth:
+      type: apiKey
+      in: header
+      name: X-API-Token
+  parameters:
+    ContentTypeHeader:
+      name: Content-Type
+      in: header
+      required: true
+      schema:
+        type: string
+        example: application/json
+    AcceptHeader:
+      name: Accept
+      in: header
+      required: true
+      schema:
+        type: string
+        example: application/json
+  schemas:
+    Meta:
+      type: object
+      description: Arbitrary key-value metadata describing the person associated with
+        the phone number.
+      additionalProperties:
+        oneOf:
+        - type: string
+        - type: number
+        - type: boolean
+        - type: 'null'
+      example:
+        first_name: James
+        last_name: Hilltop
+        address_1: General Delivery
+        address_2: null
+        city: Saint Paul
+        state: GA
+        zip_code: '30316'
+        email: null
+        secondary_email: null
+        gender: null
+    CanonicalData:
+      type: object
+      required:
+      - phone
+      - status
+      - verified_at
+      properties:
+        phone:
+          type: string
+          description: E.164-formatted phone number (US).
+          example: '+18192229999'
+        status:
+          type: string
+          description: Verification status.
+          enum:
+          - verified
+          example: verified
+        meta:
+          $ref: '#/components/schemas/Meta'
+        verified_at:
+          type: string
+          format: date-time
+          description: ISO-8601 timestamp the record was verified.
+          example: '2025-09-05T15:41:11+00:00'
+    DataAppendRequest:
+      type: object
+      required:
+      - phone_number
+      properties:
+        phone_number:
+          type: string
+          description: 10-digit US phone number (digits only). Will be normalized
+            to E.164 server-side.
+          pattern: ^[0-9]{10}$
+          example: '2289990017'
+        data:
+          type: object
+          description: Optional arbitrary JSON to merge into the record's `meta` field.
+            Existing keys may be overwritten.
+          additionalProperties: true
+          example:
+            any: thing
+            first_name: James
+    DataAppendResponse:
+      type: object
+      required:
+      - success
+      - message
+      - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Code verified successfully.
+        data:
+          $ref: '#/components/schemas/CanonicalData'
+    ErrorResponse:
+      type: object
+      required:
+      - success
+      - message
+      - data
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: General Error.
+        data:
+          description: May contain an empty object or validation errors depending
+            on failure mode.
+          oneOf:
+          - type: object
+            additionalProperties: true
+          - type: array
+            items:
+              type: string
+          example: {}
+paths:
+  /ping:
+    get:
+      summary: API health check
+      tags:
+      - Health
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pong:
+                    type: boolean
+                    example: true
+  /data/append:
+    post:
+      summary: Append data to a phone number
+      description: 'Normalizes a 10-digit US `phone_number` to E.164, performs a reverse-phone
+        lookup if no record exists, persists the record as `verified`, and merges
+        optional `data` into the record''s `meta`.
+
+
+        **Demo behavior:** When `phone_number` is `7777777777` (i.e., `+17777777777`
+        after normalization), a canned demo response is returned.
+
+
+        **Mapping-aware responses:** The response body is processed through a server-side
+        mapping layer (`ResponseMapper`) scoped by `api_token_id`, so field names
+        or shapes may be transformed based on your configuration.'
+      operationId: dataAppend
+      tags:
+      - Data Append
+      security:
+      - ApiTokenAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ContentTypeHeader'
+      - $ref: '#/components/parameters/AcceptHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataAppendRequest'
+            examples:
+              basic:
+                summary: Minimal request (no extra data)
+                value:
+                  phone_number: '2289990017'
+              withData:
+                summary: Append arbitrary data to meta
+                value:
+                  phone_number: '6514568767'
+                  data:
+                    first_name: James
+                    city: Saint Paul
+              demoNumber:
+                summary: Demo number (returns canned response)
+                value:
+                  phone_number: '7777777777'
+      responses:
+        '200':
+          description: Data appended or returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataAppendResponse'
+              examples:
+                success:
+                  summary: Successful append / fetch
+                  value:
+                    success: true
+                    message: Code verified successfully.
+                    data:
+                      phone: '+16514568767'
+                      status: verified
+                      meta:
+                        first_name: James
+                        last_name: Hilltop
+                        address_1: General Delivery
+                        address_2: null
+                        city: Saint Paul
+                        state: GA
+                        zip_code: '30316'
+                        email: null
+                        secondary_email: null
+                        gender: null
+                      verified_at: '2025-09-05T15:41:11+00:00'
+                verifiedExisting:
+                  summary: Record already existed and was returned as-is
+                  value:
+                    success: true
+                    message: Data Appended
+                    data:
+                      phone: '+18339229999'
+                      status: verified
+                      meta:
+                        first_name: James
+                      verified_at: '2025-09-05T15:41:11+00:00'
+        '400':
+          description: Validation error (e.g., phone_number not exactly 10 digits;
+            invalid data type).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidPhone:
+                  summary: Bad phone_number
+                  value:
+                    success: false
+                    message: The phone number field must be 10 digits.
+                    data: {}
+        '401':
+          description: Unauthorized (missing or invalid API token)
+        '429':
+          description: Too many requests (rate limited)
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                general:
+                  summary: General error
+                  value:
+                    success: false
+                    message: General Error.
+                    data: {}

@@ -1,0 +1,40 @@
+
+
+.navbar .bi-bell {
+    color: #475569;
+    transition: color .2s ease;
+}
+.navbar .bi-bell:hover {
+    color: #111827;
+}
+.navbar .badge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0;
+    line-height: 16px;
+    text-align: center;
+}
+
+.sidebar {
+    width: 260px;
+    background: #ffffff;
+    border-right: 1px solid #ececec;
+
+    display: flex;
+    flex-direction: column;
+    height: 100vh; /* Full height for sticky behavior */
+}
+
+/* Scroll only the navigation, not the footer */
+.sidebar nav {
+    overflow-y: auto;
+    padding-bottom: 1rem;
+}
+
+/* Keep footer locked at bottom and styled consistently */
+.sidebar-footer {
+    background: #fff;
+}
+.sidebar-footer a:hover {
+    text-decoration: underline;
+}

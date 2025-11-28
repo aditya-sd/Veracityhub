@@ -1,0 +1,378 @@
+openapi: 3.0.0
+info:
+  title: VeracityHub Soft Pull API
+  version: 1.0.0
+  description: "<h2>Soft Pull Service</h2>\n<p>\n  The <strong>Soft Pull API</strong>\
+    \ processes a user-authorized soft credit inquiry and returns\n  a <em>mapping-aware</em>\
+    \ JSON response. Responses are passed through a server-side mapping layer\n  (<code>response</code>)\
+    \ scoped by your <code>api_token_id</code>, allowing administrators\n  to rename\
+    \ fields or transform shapes without breaking clients.\n</p>\n\n<h5><code>Authorization</code></h5>\n\
+    <ul>\n  <li>All requests must include an API token via the <code>X-API-Token</code>\
+    \ header.</li>\n  <li>Requests missing a valid token return <code>401 Unauthorized</code>.</li>\n\
+    </ul>\n\n<h5>Flow</h5>\n<ol>\n  <li>If you already have a <code>request_id</code>\
+    \ for a prior submission, you may reprise the request using the short form.</li>\n\
+    \  <li>Otherwise, submit the full form including identity and address fields.</li>\n\
+    \  <li><code>user_authorized</code> must be <code>Y</code> (single-character string),\
+    \ otherwise the API returns a 422 error.</li>\n</ol>\n\n<p>Need help? <a href=\"\
+    mailto:support@veracityhub.io\">support@veracityhub.io</a>.</p>\n"
+servers:
+- url: https://api.veracityhub.io/v2
+  description: Production API Server
+tags:
+- name: Soft Pull
+  description: Process user-authorized soft credit inquiries
+components:
+  securitySchemes:
+    ApiTokenAuth:
+      type: apiKey
+      in: header
+      name: X-API-Token
+  parameters:
+    ContentTypeHeader:
+      name: Content-Type
+      in: header
+      required: true
+      schema:
+        type: string
+        example: application/json
+    AcceptHeader:
+      name: Accept
+      in: header
+      required: true
+      schema:
+        type: string
+        example: application/json
+  schemas:
+    SoftPullRequestByRequestId:
+      type: object
+      required:
+      - request_id
+      - user_authorized
+      properties:
+        request_id:
+          type: string
+          maxLength: 50
+          example: req_01HF6P3X1K2PM1AXY7
+        user_authorized:
+          type: string
+          maxLength: 1
+          description: Must be 'Y' to proceed.
+          example: Y
+      description: Compact soft-pull reprise using an existing request identifier.
+    SoftPullRequestFull:
+      type: object
+      required:
+      - first_name
+      - last_name
+      - email
+      - phone_number
+      - address
+      - city
+      - state
+      - zip
+      - user_authorized
+      properties:
+        first_name:
+          type: string
+          maxLength: 50
+          example: Jamie
+        last_name:
+          type: string
+          maxLength: 50
+          example: Rivera
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          example: jamie.rivera@example.com
+        phone_number:
+          type: string
+          description: "Phone number (7\u201315 digits, plus optional leading + and\
+            \ dashes)."
+          pattern: ^\+?[0-9\-]{7,15}$
+          example: '+16515550123'
+        address:
+          type: string
+          maxLength: 255
+          example: 123 Maple St
+        city:
+          type: string
+          maxLength: 100
+          example: Saint Paul
+        state:
+          type: string
+          minLength: 2
+          maxLength: 2
+          example: MN
+        zip:
+          type: string
+          maxLength: 10
+          example: '55101'
+        user_authorized:
+          type: string
+          maxLength: 1
+          description: Must be 'Y' to proceed.
+          example: Y
+        dob:
+          type: string
+          format: date
+          nullable: true
+          example: '1990-07-15'
+      description: Full identity + address soft-pull request.
+    SoftPullSuccess:
+      type: object
+      required:
+      - match
+      - debt_amount
+      - request_id
+      properties:
+        match:
+          type: string
+          enum:
+          - success
+          - fail
+          example: success
+        debt_amount:
+          type: integer
+          example: 12500
+        mortgage_bal_amount:
+          type: integer
+          nullable: true
+          example: 220000
+        collection_bal_amount:
+          type: integer
+          nullable: true
+          example: 1800
+        score:
+          type: integer
+          nullable: true
+          example: 706
+        request_id:
+          type: string
+          example: req_01HF6P3X1K2PM1AXY7
+        person:
+          type: object
+          description: Optional context provided for mapping convenience.
+          properties:
+            first_name:
+              type: string
+              example: Jamie
+            last_name:
+              type: string
+              example: Rivera
+            email:
+              type: string
+              format: email
+              example: jamie.rivera@example.com
+            phone:
+              type: string
+              example: '+16515550123'
+    SoftPullEnvelope:
+      type: object
+      required:
+      - success
+      - message
+      - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Soft pull completed
+        status_code:
+          type: integer
+          example: 201
+          description: May be included/mapped by server; not always present unless
+            configured.
+        data:
+          $ref: '#/components/schemas/SoftPullSuccess'
+    ErrorEnvelope:
+      type: object
+      required:
+      - success
+      - message
+      - data
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Validation failed
+        status_code:
+          type: integer
+          example: 422
+        data:
+          type: object
+          properties:
+            match:
+              type: string
+              example: fail
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+              example:
+                email:
+                - The email field is required.
+                user_authorized:
+                - The user authorized field is required.
+paths:
+  /soft-pull:
+    post:
+      summary: Run a soft credit pull
+      description: 'Handles a soft pull request and returns a mapping-aware JSON response.
+
+
+        Two request shapes are supported:
+
+        1) Short form using an existing `request_id` + `user_authorized`.
+
+        2) Full form with identity, address, and `user_authorized` (plus optional
+        `dob`).
+
+
+        **Authorization guard:** `user_authorized` must be the single character `Y`;
+        any other value results in a 422.
+
+
+        **Mapping-aware responses:** The server may map/rename the top-level keys
+        (`success`, `message`, `status_code`) and any `data.*` fields using your account''s
+        response configuration.'
+      operationId: runSoftPull
+      tags:
+      - Soft Pull
+      security:
+      - ApiTokenAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ContentTypeHeader'
+      - $ref: '#/components/parameters/AcceptHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/SoftPullRequestByRequestId'
+              - $ref: '#/components/schemas/SoftPullRequestFull'
+            examples:
+              shortForm:
+                summary: Reprise with request_id
+                value:
+                  request_id: req_01HF6P3X1K2PM1AXY7
+                  user_authorized: Y
+              fullForm:
+                summary: Full identity + address submission
+                value:
+                  first_name: Jamie
+                  last_name: Rivera
+                  email: jamie.rivera@example.com
+                  phone_number: '+16515550123'
+                  address: 123 Maple St
+                  city: Saint Paul
+                  state: MN
+                  zip: '55101'
+                  user_authorized: Y
+                  dob: '1990-07-15'
+              authFailed:
+                summary: Authorization not granted
+                value:
+                  first_name: Jamie
+                  last_name: Rivera
+                  email: jamie.rivera@example.com
+                  phone_number: '+16515550123'
+                  address: 123 Maple St
+                  city: Saint Paul
+                  state: MN
+                  zip: '55101'
+                  user_authorized: N
+      responses:
+        '201':
+          description: Soft pull completed or no-match condition recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoftPullEnvelope'
+              examples:
+                matchFound:
+                  summary: Match found for known email/user
+                  value:
+                    success: true
+                    message: Match found
+                    status_code: 201
+                    data:
+                      match: success
+                      debt_amount: 12500
+                      mortgage_bal_amount: 220000
+                      collection_bal_amount: 1800
+                      score: 706
+                      request_id: req_01HF6P3X1K2PM1AXY7
+                      person:
+                        first_name: Jamie
+                        last_name: Rivera
+                        email: jamie.rivera@example.com
+                        phone: '+16515550123'
+                noMatch:
+                  summary: No match/zero debt case
+                  value:
+                    success: false
+                    message: No match
+                    status_code: 201
+                    data:
+                      match: fail
+                      debt_amount: 0
+                      request_id: req_01HF6P3X1K2PM1AXY7
+        '422':
+          description: Validation error or authorization not granted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                validationFailed:
+                  summary: Validator reports field errors
+                  value:
+                    success: false
+                    message: Validation failed
+                    status_code: 422
+                    data:
+                      match: fail
+                      errors:
+                        email:
+                        - The email field is required.
+                        user_authorized:
+                        - The user authorized field is required.
+                authCheckFailed:
+                  summary: user_authorized != 'Y'
+                  value:
+                    success: false
+                    message: User soft pull authorization check failed
+                    status_code: 422
+                    data:
+                      match: fail
+                      errors:
+                        user_authorized:
+                        - Authorization check failed (expected "Y").
+        '401':
+          description: Unauthorized (missing or invalid API token)
+        '429':
+          description: Too many requests (rate limited)
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                generalError:
+                  summary: Generic server error
+                  value:
+                    success: false
+                    message: General Error.
+                    status_code: 500
+                    data:
+                      match: fail
+                      errors: {}

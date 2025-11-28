@@ -1,0 +1,271 @@
+openapi: 3.0.0
+info:
+  title: VeracityHub API V2
+  version: 2.0.0
+  description: |
+    <h2>About VeracityHub V2</h2>
+    <p>
+     The <strong>VeracityHub API</strong> provides a two-step phone verification
+     service powered by Twilio and Trestle integrations.
+    </p>
+    <ul>
+     <li><b>Step 1:</b> Call <code>/verify/start</code> to send an OTP to a phone.</li>
+     <li><b>Step 2:</b> Call <code>/verify/complete</code> to validate the OTP and enrich profile data.</li>
+    </ul>
+
+    <h5><code>Authorization</code></h5>
+    <ul>
+    <li>
+    Each client is issued a unique <strong>API Token</strong> by VeracityHub Support.
+    This token is a string value that authenticates your application against the VeracityHub API services.
+    </li>
+    <li>
+    All HTTP requests to the API <em>must</em> include this token in the request headers
+    under the header key <code>X-API-Token</code>.
+    </li>
+    <li>
+    Requests without this header, or with an invalid token, will result in
+    an <code>HTTP 401 Unauthorized</code> response.
+    </li>
+    <li>
+    For security, keep your API Token confidential. Do not embed it directly in client-side code
+    or expose it in publicly accessible environments.
+    </li>
+    </ul>
+
+
+    <h5><code>/verify/start</code></h5>
+    <ul>
+    <li>
+    The <code>/verify/start</code> endpoint enforces a <strong>2-minute cooldown interval</strong>
+    per unique phone number. This means that a single phone number can only be issued one OTP
+    (one-time password) request within any given 2-minute window. Subsequent requests made
+    before the cooldown expires will return an <code>HTTP 400 Bad Request</code> response with a
+    descriptive error message.
+    </li>
+    <li>
+    The SMS template delivered to end users, which contains the OTP code, is <strong>pre-configured
+    and managed at the account level</strong>. If your business requirements necessitate adjustments
+    to the message content (for example: branding, legal disclosures, or localization),
+    please contact <a href="mailto:support@veracityhub.io">support@veracityhub.io</a> to coordinate
+    the update.
+    </li>
+    </ul>
+
+    <h5><code>/verify/complete</code></h5>
+    <ul>
+    <li>
+    Upon successful OTP verification, the <code>/verify/complete</code> endpoint will attempt to
+    enrich the response with subscriber and demographic data. In cases where no enrichment data can be matched to the submitted phone number,
+    the <code>meta</code> object in the response will contain <code>null</code> values for fields such
+    as <code>first_name</code>, <code>last_name</code>, <code>address</code>, and other data attributes.
+    This behavior ensures that the schema remains consistent even in the absence of supplemental data.
+    </li>
+    </ul>
+
+
+    <p>
+     Need help? <a href="mailto:support@veracityhub.io">Contact Support</a>.
+    </p>
+
+servers:
+#  - url: http://veracityhub.test/v2
+#    description: Local development server
+  - url: https://api.veracityhub.io/v2
+    description: Production API Server
+
+tags:
+  - name: Verification
+    description: Endpoints for starting and completing phone verification (orchestrated with data append service)
+  - name: Carrier Lookup
+    description: Endpoints for retrieving carrier information
+  - name: Health
+    description: API status and health checks
+
+components:
+  securitySchemes:
+    ApiTokenAuth:
+      type: apiKey
+      in: header
+      name: X-API-Token
+  parameters:
+    ContentTypeHeader:
+      name: Content-Type
+      in: header
+      required: true
+      schema:
+        type: string
+        example: application/json
+    AcceptHeader:
+      name: Accept
+      in: header
+      required: true
+      schema:
+        type: string
+        example: application/json
+
+
+paths:
+  /ping:
+    get:
+      summary: API health check
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pong:
+                    type: boolean
+                    example: true
+
+  /verify/start:
+    post:
+      summary: Start phone verification process
+      tags:
+        - Verification
+      security:
+        - ApiTokenAuth: [ ]
+      parameters:
+        - $ref: '#/components/parameters/ContentTypeHeader'
+        - $ref: '#/components/parameters/AcceptHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone_number:
+                  type: string
+                  description: US phone number to verify
+                  example: "5551234567"
+      responses:
+        '200':
+          description: Verification code sent successfully
+          content:
+            application/json:
+              example:
+                success: true
+                status: pending
+                carrier_name: "Google (Grand Central) - SVR"
+                carrier_type: voip
+                message: "Verification code sent."
+                phone: "+19999999999"
+        '400':
+          description: Bad request (cooldown, invalid input, or other failure)
+          content:
+            application/json:
+              example:
+                success: false
+                message: "We recently sent a verification code to this phone number. Please wait 2 minutes before trying again."
+        '401':
+          description: Unauthorized (missing or invalid API token)
+        '429':
+          description: Too many requests (rate limited)
+
+  /verify/complete:
+    post:
+      summary: Complete phone verification
+      tags:
+        - Verification
+      security:
+        - ApiTokenAuth: [ ]
+      parameters:
+        - $ref: '#/components/parameters/ContentTypeHeader'
+        - $ref: '#/components/parameters/AcceptHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone_number:
+                  type: string
+                  description: US phone number being verified
+                  example: "5551234567"
+                code:
+                  type: string
+                  description: Verification code
+                  example: "123456"
+      responses:
+        '200':
+          description: Verification result
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Code verified successfully."
+                data:
+                  phone: "+19999999999"
+                  status: verified
+                  meta:
+                    first_name: Jimmy
+                    last_name: Tester
+                    address_1: "1234 Test Ave"
+                    address_2: "Unit 101"
+                    city: Testerville
+                    state: TE
+                    zip_code: "12345"
+                    email: "jimmy@tester.com"
+                    secondary_email: "jimmy2@tester.com"
+                    gender: M
+                    dob: "1989-08-01"
+                  verified_at: "2025-07-05T15:41:11+00:00"
+        '400':
+          description: Bad request (no pending verification or invalid code)
+          content:
+            application/json:
+              examples:
+                no_pending:
+                  value:
+                    success: false
+                    message: "No pending verification for this phone number."
+        '401':
+          description: Unauthorized (missing or invalid API token)
+        '429':
+          description: Too many requests (rate limited)
+
+  /verify/carrier:
+    post:
+      security:
+        - ApiTokenAuth: [ ]
+      summary: Get carrier information for phone number
+      tags:
+        - Carrier Lookup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone_number:
+                  type: string
+                  description: US phone number to lookup
+                  example: "5551234567"
+      responses:
+        '200':
+          description: Carrier information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  carrier_name:
+                    type: string
+                    example: "Verizon"
+                  carrier_type:
+                    type: string
+                    example: "mobile"
+                  mobile_country_code:
+                    type: string
+                    example: "310"
+                  mobile_network_code:
+                    type: string
+                    example: "012"

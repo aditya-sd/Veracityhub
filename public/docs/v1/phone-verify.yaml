@@ -1,0 +1,175 @@
+openapi: 3.0.3
+info:
+  title: Phone Verify API
+  description: API for completing 2-factor (2FA) verifications using SMS messaging, and validating a phone number is valid and registered to a carrier.
+  version: 1.0.14
+servers:
+  - url: https://api.veracityhub.io/v1/phone-verify
+    description: Production server
+
+paths:
+  /phone-validate:
+    post:
+      summary: Phone number validation
+      description: Determines if a phone number is valid.
+      tags:
+        - Phone Validation
+      parameters:
+        - in: query
+          name: api_token
+          required: true
+          schema:
+            type: string
+            example: your_api_token_here
+          description: API token for authentication.
+        - in: query
+          name: phone_number
+          required: true
+          schema:
+            type: string
+            example: "5551234567"
+          description: US phone number without country code or in E.164 format.
+      responses:
+        '200':
+          description: Carrier information retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      carrier_name:
+                        type: string
+                        example: AT&T Wireless
+                      carrier_type:
+                        type: string
+                        example: mobile
+                      mobile_country_code:
+                        type: string
+                        example: "310"
+                      mobile_network_code:
+                        type: string
+                        example: "410"
+                  message:
+                    type: string
+        '401':
+          description: Unauthorized (invalid token or limit exceeded)
+        '400':
+          description: Failed to retrieve carrier information
+
+  /send-code:
+    post:
+      summary: Send verification code
+      description: Sends a verification code to a given phone number.
+      tags:
+        - 2-Factor SMS Verification
+      parameters:
+        - in: query
+          name: api_token
+          required: true
+          schema:
+            type: string
+            example: your_api_token_here
+          description: API token for authentication.
+        - in: query
+          name: phone_number
+          required: true
+          schema:
+            type: string
+            example: "5551234567"
+          description: US phone number without country code.
+      responses:
+        '200':
+          description: Verification code sent.
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Verification code sent."
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              example:
+                message: "Unauthorized"
+        '400':
+          description: Failed to send verification Code
+          content:
+            application/json:
+              example:
+                success: false
+                data: null
+                message: "Failed to send verification code."
+
+  /check-code:
+    post:
+      summary: Check verification code
+      description: Verifies a code for a given phone number.
+      tags:
+        - 2-Factor SMS Verification
+      parameters:
+        - in: query
+          name: api_token
+          required: true
+          schema:
+            type: string
+            example: your_api_token_here
+          description: API token for authentication.
+        - in: query
+          name: phone_number
+          required: true
+          schema:
+            type: string
+            example: "5551234567"
+          description: US phone number without country code.
+        - in: query
+          name: code
+          required: true
+          schema:
+            type: string
+            example: "123456"
+          description: Verification code sent to the phone.
+      responses:
+        '200':
+          description: Code verified successfully
+          content:
+            application/json:
+              example:
+                success: true
+                message: "Code verified successfully."
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              example:
+                message: "Unauthorized"
+        '400':
+          description: Invalid code
+          content:
+            application/json:
+              example:
+                success: false
+                data: null
+                message: "Invalid Code"
+        '500':
+          description: System Error
+          content:
+            application/json:
+              example:
+                success: false
+                data: null
+                message: "Error"
+
+components:
+  securitySchemes:
+    apiToken:
+      type: apiKey
+      in: header
+      name: api_token
+
+security:
+  - apiToken: []

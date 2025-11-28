@@ -1,0 +1,179 @@
+openapi: 3.0.3
+info:
+  title: Soft Pull API
+  version: 1.0.14
+  description: |
+    This API performs a soft credit pull on a user, checking for credit card debt and related fields. Requests are authenticated using an API token passed via query parameter.
+
+servers:
+  - url: https://api.veracityhub.io/v1
+
+paths:
+  /soft-pull:
+    get:
+      summary: Run Soft Pull
+      description: Validate identity and run a soft pull to retrieve debt information.
+      parameters:
+        - in: query
+          name: api_token
+          required: true
+          schema:
+            type: string
+          description: API token for authorization.
+        - in: query
+          name: first_name
+          required: true
+          schema:
+            type: string
+            maxLength: 50
+        - in: query
+          name: last_name
+          required: true
+          schema:
+            type: string
+            maxLength: 50
+        - in: query
+          name: phone
+          required: true
+          schema:
+            type: string
+            pattern: "^\\+?[0-9\\-]{7,15}$"
+          description: >
+            User phone number (e.g. `8889998989`).
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+            maxLength: 100
+          description: >
+            User email (e.g. `test@veracityhub.io`).
+        - in: query
+          name: address
+          required: true
+          schema:
+            type: string
+            maxLength: 255
+          description: >
+            User address 1 and (optionally) address 2 (e.g. `801 Peachtree Center West, Unit 101`).
+        - in: query
+          name: city
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+          description: >
+            User city (e.g. `Atlanta`).
+        - in: query
+          name: state
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 2
+          description: >
+            User state code (e.g. `GA`).
+        - in: query
+          name: zip
+          required: true
+          schema:
+            type: string
+            maxLength: 10
+          description: >
+            User zip code (e.g. `30316`).
+        - in: query
+          name: user_authorized
+          required: true
+          schema:
+            type: string
+            enum: [Y, N]
+            maxLength: 1
+          description: >
+            Indicates whether the user has authorized the soft credit pull.
+            **Important:**
+            Only set this to `"Y"` if you have verifiable evidence of the user's authorization.
+            Acceptable forms of consent include (but are not limited to):
+            SMS message opt-in, Recorded voice authorization, or Signed digital or paper agreement.
+
+            Per our Terms & Conditions, failure to obtain valid consent before submitting a request may result in permanent API access termination.
+        - in: query
+          name: dob
+          required: false
+          schema:
+            type: string
+            format: date
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: >
+            Date of birth in `YYYY-MM-DD` format (e.g. `1990-05-23`).
+      responses:
+        '200':
+          description: Success - Match found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  match:
+                    type: string
+                    enum: [success]
+                  debt_amount:
+                    type: number
+                    format: float
+                    example: 1234.56
+                  score:
+                    type: number
+                    format: integer
+                    example: 720
+                  request_id:
+                    type: string
+                    example: da81c726-6cb6-457c-b04e-433f1622143a
+        '201':
+          description: Success - no match found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  match:
+                    type: string
+                    enum: [success, fail]
+                  debt_amount:
+                    type: number
+                    format: float
+                  request_id:
+                    type: string
+                    example: da81c726-6cb6-457c-b04e-433f1622143a
+        '401':
+          description: Unauthorized or Daily request limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Error Message (Varies)
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  match:
+                    type: string
+                    enum: [fail]
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+
+components:
+  securitySchemes:
+    ApiToken:
+      type: apiKey
+      in: query
+      name: api_token
